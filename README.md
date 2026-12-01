@@ -1,37 +1,67 @@
-# Catecash fungible token reference
+# Catecash CATE-20 transparent token tools
 
-This is an isolated prototype for a **fungible token protocol on transparent
-Catecash transactions**. It does not change the existing Catecash node, browser
-wallet, website, ZINC fork, or ordinal tools fork. It is not a live token,
-launchpad, transaction writer, or indexer.
+This local repository contains a compact transparent transaction carrier, a
+separate Rust transaction writer, and a Catecash Zebra block indexer. It does
+not modify the browser wallet. See [SPEC.md](SPEC.md) for exact rules.
 
-The reference code defines three operations: `deploy`, `mint`, and `transfer`.
-Each operation is canonical JSON of at most 512 UTF-8 bytes. Mint and transfer
-records carry a secp256k1 account public key, a signature, and an account nonce.
-The signature includes the Catecash genesis hash as a domain separator, so an
-operation signed for testnet cannot authorize a mainnet operation. Amounts use
-integer base units; the `dec` field only controls display.
+Requirements: Node.js 20+, Rust 1.91 and local `../catecash-zebra/vendor`
+crates for the writer, plus Catecash Zebra JSON-RPC with `getblock` verbosity
+3, `getaddressutxos`, `getrawtransaction`, and `sendrawtransaction`.
 
-An indexer must obtain records from **verified transparent Catecash blocks** and
-pass them in block, transaction, and carrier record order. The reference reducer sorts
-those positions and produces balances. A production indexer must independently
-validate the transaction carrier, handle chain reorganizations, and report
-confirmation depth. Records supplied directly to this library are assumed to
-have passed those chain checks.
+## Write an operation
 
-## Transparent carrier decision
+Keep a 32-byte hex transparent private key in `local/transparent-key` with
+mode 600. `local/` is ignored by Git and Docker. The writer reads the file
+directly; the key is never a command-line argument or environment variable.
 
-The existing Catecash wallet only sends transparent CATE and does not attach
-arbitrary token records. A standard transparent `OP_RETURN` is too small for a
-complete signed transfer. The next prototype will test a separate, opt-in
-transaction writer using a transparent script inscription, followed by a
-read-only decoder. It will not modify the current wallet or node. The exact
-carrier and its relay and fee rules are **not finalized** until a Catecash
-testnet round trip proves them.
+Examples, each in its own JSON file:
 
-This token is an application-level balance convention. Catecash consensus
-validates CATE transactions, not these token balances. A user must verify an
-indexer's rules and chain view before relying on any balance.
+```json
+{"op":"deploy","tick":"cate","max":"1000000000","lim":"1000000","dec":"2","start":"1000"}
+{"op":"mint","tick":"cate","amt":"1000","n":"0"}
+{"op":"transfer","tick":"cate","amt":"100","n":"1","to":"RECIPIENT_P2PKH_ADDRESS"}
+```
 
-Run `npm test` with Node.js 20 or newer. The package has no external
-dependencies and does not connect to a node or store keys.
+`to` may be a Catecash P2PKH address on the selected network or a lowercase
+20-byte hex hash. Amounts are integer base units; decimals affect display.
+
+```sh
+node src/cli.mjs write --network testnet --rpc-url http://127.0.0.1:34352 \
+  --address YOUR_TRANSPARENT_ADDRESS --key-file local/transparent-key \
+  --op-file local/deploy.json --auth-file local/rpc-auth
+```
+
+This prints signed raw transaction hex. Append `--broadcast true` to send it
+with Zebra `sendrawtransaction`. Review the operation and network first.
+The writer verifies genesis and the source key, uses confirmed UTXOs, and
+returns the txid after broadcast.
+
+The optional auth file contains `username:password`; keep it owner-only.
+Do not place credentials in the RPC URL.
+
+## Index blocks
+
+```sh
+node src/cli.mjs index --network testnet --rpc-url http://127.0.0.1:34352 \
+  --auth-file local/rpc-auth --db local/index.json
+```
+
+The indexer pins genesis, scans blocks, writes an atomic checkpoint after
+each block, and rolls back on reorganization. `local/index.json.state`
+contains balances and scan progress.
+
+For continuous operation, configure and run `compose.example.yml`. Set the
+RPC URL and external Docker network, and mount `local/rpc-auth` as the shown
+read-only Docker secret. The container serves read-only `/status` and
+`/state` on localhost port 8080 and stores checkpoints in a Docker volume.
+
+The local devnet service is defined in `compose.devnet.yml` and currently
+starts at height 25995, before any CATE-20 transaction. It serves
+`http://127.0.0.1:18080/status` and can be checked with
+`docker compose -f compose.devnet.yml ps`.
+
+Run `npm test` and `cargo +1.91.0 test --offline` in `writer/` for local checks.
+The devnet indexer is deployed and has scanned real Zebra blocks. No live
+token transaction has been relayed or mined, and no token has launched. The
+older JSON prototype tests remain for reference;
+the binary carrier and chain reducer are the active v1 path.

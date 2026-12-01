@@ -1,0 +1,7 @@
+.git
+local
+writer
+test
+*.state
+*.tmp
+node_modules
