@@ -1,0 +1,13 @@
+{
+  "name": "@catecash/token-reference",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Carrier-independent Catecash fungible token reference rules",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
