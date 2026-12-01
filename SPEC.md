@@ -15,7 +15,8 @@ The token account is HASH160 of the compressed public key in the transaction's
 first transparent input. That input must spend a P2PKH output paying to the
 same hash. The indexer checks the previous output through Zebra's
 `getblock(hash, 3)` response; Catecash block validation checks the transaction
-signature. No extra token key or signature is used. The writer creates P2PKH
+signature. The first input must use `SIGHASH_ALL` (`01`) so its signature
+commits the token output. No extra token key or signature is used. The writer creates P2PKH
 inputs and returns change to the same key. A sender needs spendable CATE for
 each token operation. The browser wallet is unchanged.
 

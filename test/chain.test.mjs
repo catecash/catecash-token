@@ -31,6 +31,9 @@ test('compact carrier round trips and rejects malformed output', () => {
   }
   assert.equal(p2pkhSigner(input), account);
   assert.equal(p2pkhSigner({ ...input, prevout: { scriptPubKey: { hex: '51' } } }), null);
+  const weakSig = Buffer.from(scriptSig, 'hex');
+  weakSig[weakSig[0]] = 0x02;
+  assert.equal(p2pkhSigner({ ...input, scriptSig: { hex: weakSig.toString('hex') } }), null);
   assert.throws(() => encodeRecord({ op: 'mint', tick: 'cate', amt: 1, n: '0' }));
   assert.throws(() => encodeRecord({ op: 'mint', tick: 'cate', amt: '1', n: '0', sig: 'extra' }));
   const body = Buffer.from(`0784${account}`, 'hex');

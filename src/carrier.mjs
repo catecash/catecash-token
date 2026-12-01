@@ -80,6 +80,9 @@ export function p2pkhSigner(vin) {
   // Canonical scriptSig: pushed DER signature+hashtype, then compressed pubkey.
   if (b.length < 2 || b[0] < 9 || b[0] > 75) return null;
   const pubAt = 1 + b[0];
+  // SIGHASH_ALL commits every output, including the token record. SIGHASH_NONE
+  // and SINGLE would allow a third party to change or append the record.
+  if (b[pubAt - 1] !== 0x01) return null;
   if (b[pubAt] !== 33 || b.length !== pubAt + 34) return null;
   const pub = b.subarray(pubAt + 1);
   if (pub[0] !== 2 && pub[0] !== 3) return null;

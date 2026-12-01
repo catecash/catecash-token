@@ -349,6 +349,16 @@ mod tests {
         };
         let built = build_send(request).unwrap();
         assert_eq!(built.input_count, 1);
-        assert!(built.raw_hex.contains("43415432"));
+        let raw = hex::decode(&built.raw_hex).unwrap();
+        let tx =
+            zcash_primitives::transaction::Transaction::read(raw.as_slice(), BranchId::Catecash)
+                .unwrap();
+        let bundle = tx.transparent_bundle().unwrap();
+        assert_eq!(bundle.vout.len(), 2);
+        assert_eq!(bundle.vout[0].value().into_u64(), 0);
+        assert_eq!(bundle.vout[0].script_pubkey().0.0[0], 0x6a);
+        assert_eq!(&bundle.vout[0].script_pubkey().0.0[2..6], b"CAT2");
+        let unlock = &bundle.vin[0].script_sig().0.0;
+        assert_eq!(unlock[unlock[0] as usize], 0x01);
     }
 }
