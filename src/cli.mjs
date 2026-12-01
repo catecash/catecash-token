@@ -56,7 +56,7 @@ async function main() {
   const coins = await rpc.call('getaddressutxos', [opts.address]);
   if (!Array.isArray(coins)) throw Error('unexpected getaddressutxos response');
   const utxos = [];
-  for (const coin of coins) {
+  for (const coin of [...coins].sort((a, b) => b.satoshis - a.satoshis)) {
     if (utxos.length === 20) break;
     if (tip - coin.height + 1 < 10) continue;
     const parent = await rpc.call('getrawtransaction', [coin.txid, 1]);
