@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { Rpc, sync } from './indexer.mjs';
+import { balancesForAddress } from './balances.mjs';
 
 const genesis = {
   devnet: '6b9c4d783359202111571c123309b2c0511d1bf9036f74dee4921f04e1f0a9cf',
@@ -18,14 +19,19 @@ async function poll() {
   setTimeout(poll, 10000);
 }
 createServer((request, response) => {
-  if (request.method !== 'GET' || !['/status', '/state'].includes(request.url)) {
+  const balance = request.url?.match(/^\/balance\/([A-Za-z0-9]{20,150})$/);
+  if (request.method !== 'GET' || (!balance && !['/status', '/state'].includes(request.url))) {
     response.writeHead(404).end(); return;
   }
-  const body = request.url === '/status'
+  let body = request.url === '/status'
     ? { network: process.env.NETWORK, genesis, scannedHeight: current?.scannedHeight ?? null,
         tip: current?.tip ?? null, error }
     : current;
+  if (balance && current && !error) {
+    try { body = balancesForAddress(current, balance[1], process.env.NETWORK); }
+    catch { response.writeHead(400).end(); return; }
+  }
   response.writeHead(current && !error ? 200 : 503, { 'content-type': 'application/json',
     'cache-control': 'no-store' }).end(JSON.stringify(body ?? { error: error ?? 'initializing' }));
-}).listen(port, '0.0.0.0');
+}).listen(port, process.env.HOST ?? '127.0.0.1');
 poll();

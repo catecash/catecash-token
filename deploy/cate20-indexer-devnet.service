@@ -1,0 +1,14 @@
+[Unit]
+Description=Catecash CATE-20 devnet indexer
+After=network-online.target catecash-devnet.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/podman run --rm --replace --pull=never --name cate20-indexer-devnet --network host --read-only --cap-drop=all --security-opt=no-new-privileges --user 999:988 --volume /var/lib/catecash/rpc:/run/secrets/rpc:ro --volume /var/lib/catecash-token:/data:rw --env NETWORK=devnet --env HOST=127.0.0.1 --env PORT=18080 --env RPC_URL=http://127.0.0.1:34342 --env RPC_AUTH_FILE=/run/secrets/rpc/.cookie --env DB_PATH=/data/index.json --env START_HEIGHT=29523 localhost/catecash-token:devnet-balances
+ExecStop=/usr/bin/podman stop -t 10 cate20-indexer-devnet
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

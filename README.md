@@ -71,6 +71,12 @@ starts at height 25995, before any CATE-20 transaction. It serves
 cookie directory read-only, so the indexer reads a newly rotated cookie after
 the node restarts.
 
+The hosted devnet runs `deploy/cate20-indexer-devnet.service` in Podman. It
+serves `GET /balance/ADDRESS` on loopback port 18080. The public explorer
+forwards `GET https://scan-devnet.catecash.com/api/tokens/ADDRESS`. The response
+contains that address's positive token balances, integer base-unit amounts,
+decimals, and scan progress.
+
 Run `npm test` and `cargo +1.91.0 test --offline` in `writer/` for local checks.
 On hosted Catecash devnet, a disposable `ctest` deploy, mint of 1,000 base
 units, and transfer of 250 base units were mined at heights 29532, 29539,
@@ -80,3 +86,8 @@ token, not a mainnet launch. The local continuous devnet indexer uses a
 separate Zebra node; its scan height must catch up before it can serve these
 transactions. The older JSON prototype tests remain for reference;
 the binary carrier and chain reducer are the active v1 path.
+
+A later mined transfer sent 100 base units (1.00 CTEST) to the iOS test
+wallet address `yPwSCSeH17rYZHaNjqgcT75BQdTC9YxXoX4` in transaction
+`ba1f76e51b6bb60c611bcfadfda1f12cffa4808c2593b2cdf6f00de1a5c9b11c`
+at height 29565. The hosted indexer reports that balance.

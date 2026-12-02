@@ -1,0 +1,13 @@
+import { addressHash } from './carrier.mjs';
+
+export function balancesForAddress(snapshot, address, network) {
+  const account = addressHash(address, network);
+  const tokens = Object.entries(snapshot.state.tokens).flatMap(([ticker, token]) => {
+    const amount = token.balances[account] ?? '0';
+    return BigInt(amount) > 0n
+      ? [{ ticker, amount, decimals: Number(token.dec) }]
+      : [];
+  });
+  return { network, address, scannedHeight: snapshot.scannedHeight,
+    tip: snapshot.tip, tokens };
+}
