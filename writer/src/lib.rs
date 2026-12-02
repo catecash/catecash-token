@@ -62,7 +62,6 @@ impl Parameters for CateNetwork {
 
 const MAX_INPUTS: usize = 20;
 const MIN_CHANGE: u64 = 1_000;
-const COINBASE_MATURITY: u32 = 240;
 const MIN_CONFIRMATIONS: u32 = 10;
 
 #[derive(Deserialize)]
@@ -171,13 +170,11 @@ pub fn build_send(request: SpendRequest) -> Result<SpendResult, String> {
     let mut coins = Vec::with_capacity(request.utxos.len());
     let mut seen = std::collections::HashSet::new();
     for utxo in request.utxos {
+        if utxo.coinbase {
+            return Err("coinbase cannot fund a transparent token transaction".into());
+        }
         if utxo.height > request.tip_height
-            || request.tip_height - utxo.height + 1
-                < if utxo.coinbase {
-                    COINBASE_MATURITY
-                } else {
-                    MIN_CONFIRMATIONS
-                }
+            || request.tip_height - utxo.height + 1 < MIN_CONFIRMATIONS
         {
             return Err("UTXO has too few confirmations".into());
         }

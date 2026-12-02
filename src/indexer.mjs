@@ -1,4 +1,5 @@
 import { readFile, writeFile, rename } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { recordFromOutput, p2pkhSigner, encodeRecord } from './carrier.mjs';
 import { replay } from './chain-reducer.mjs';
 
@@ -18,6 +19,40 @@ export class Rpc {
     const body = await response.json();
     if (body.error) throw Error(`RPC ${method}: ${JSON.stringify(body.error)}`);
     return body.result;
+  }
+}
+
+const REMOTE_RPC = `import base64,json,sys,urllib.request
+cookie=open(sys.argv[1]).read().strip()
+request=urllib.request.Request('http://127.0.0.1:34342',data=sys.stdin.buffer.read(),headers={'Content-Type':'application/json','Authorization':'Basic '+base64.b64encode(cookie.encode()).decode()})
+sys.stdout.buffer.write(urllib.request.urlopen(request,timeout=30).read())`;
+const shellQuote = value => `'${value.replaceAll("'", `'"'"'`)}'`;
+
+/** Execute Zebra RPC on its own host; the RPC cookie never leaves that host. */
+export class SshRpc {
+  constructor(host, identity, cookieFile = '/var/lib/catecash/rpc/.cookie') {
+    if (!/^[a-zA-Z0-9._@-]+$/.test(host) || host.startsWith('-') ||
+        typeof identity !== 'string' || !identity.startsWith('/') ||
+        typeof cookieFile !== 'string' || !cookieFile.startsWith('/'))
+      throw Error('invalid SSH RPC configuration');
+    this.host = host; this.identity = identity; this.cookieFile = cookieFile;
+  }
+  async call(method, params = []) {
+    const command = `python3 -c ${shellQuote(REMOTE_RPC)} ${shellQuote(this.cookieFile)}`;
+    const body = await new Promise((resolve, reject) => {
+      const child = spawn('ssh', ['-i', this.identity, '-o', 'BatchMode=yes',
+        '-o', 'ConnectTimeout=15', this.host, command], { stdio: ['pipe', 'pipe', 'pipe'] });
+      const chunks = []; let error = ''; let size = 0;
+      child.stdout.on('data', chunk => { size += chunk.length; chunks.push(chunk); if (size > 50_000_000) child.kill(); });
+      child.stderr.on('data', chunk => { error += chunk; });
+      child.on('error', reject);
+      child.on('close', code => code ? reject(Error(`SSH RPC failed: ${error.trim().slice(0, 300)}`))
+        : resolve(Buffer.concat(chunks).toString('utf8')));
+      child.stdin.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
+    });
+    const response = JSON.parse(body);
+    if (response.error) throw Error(`RPC ${method}: ${JSON.stringify(response.error)}`);
+    return response.result;
   }
 }
 export function extract(block) {

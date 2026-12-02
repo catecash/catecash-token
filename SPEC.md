@@ -1,6 +1,7 @@
 # CATE-20 transparent protocol v1
 
-Status: implemented locally; no live token has been deployed. Balances are an
+Status: `ctest` has been deployed and exercised on devnet; no mainnet token has
+been deployed. Balances are an
 application-level index of Catecash transactions, not consensus assets. The
 older signed-JSON prototype in `src/protocol.mjs` and `src/reducer.mjs` is
 historical reference and is not used by the active writer or indexer.
@@ -62,7 +63,8 @@ must be chosen before a new protocol launch, then kept fixed across restarts.
 
 ## Live launch gate
 
-Run deploy, mint, transfer, relay, and reorganization exercises on Catecash
-devnet; then run the indexer from the chosen start height on testnet and
-compare balances independently. A token exists only when its deployment
+The devnet deploy, mint, transfer, and indexer replay have succeeded with a
+disposable token. Before a production launch, exercise a real reorganization,
+run the indexer from the chosen start height on the selected launch network,
+and compare balances independently. A token exists only when its deployment
 transaction is mined on the selected network.

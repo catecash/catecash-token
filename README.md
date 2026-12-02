@@ -11,8 +11,10 @@ crates for the writer, plus Catecash Zebra JSON-RPC with `getblock` verbosity
 ## Write an operation
 
 Keep a 32-byte hex transparent private key in `local/transparent-key` with
-mode 600. `local/` is ignored by Git and Docker. The writer reads the file
-directly; the key is never a command-line argument or environment variable.
+mode 600. The writer also accepts an owner-only Catecash miner JSON key file
+containing `network` and `private_key_wif`. `local/` is ignored by Git and
+Docker. The writer reads the file directly; the key is never a command-line
+argument or environment variable.
 
 Examples, each in its own JSON file:
 
@@ -33,11 +35,18 @@ node src/cli.mjs write --network testnet --rpc-url http://127.0.0.1:34352 \
 
 This prints signed raw transaction hex. Append `--broadcast true` to send it
 with Zebra `sendrawtransaction`. Review the operation and network first.
-The writer verifies genesis and the source key, uses confirmed UTXOs, and
+The writer verifies genesis and the source key, uses confirmed non-coinbase
+UTXOs, and
 returns the txid after broadcast.
 
 The optional auth file contains `username:password`; keep it owner-only.
 Do not place credentials in the RPC URL.
+
+For a hosted node, `--ssh-host USER@HOST --ssh-identity /absolute/key/path`
+can replace `--rpc-url` and `--auth-file` for both commands. The hosted node's
+RPC cookie is read by a short-lived process on that host; it is never copied
+to the token workstation. This transport expects Zebra RPC on hosted loopback
+port 34342 and its cookie at `/var/lib/catecash/rpc/.cookie`.
 
 ## Index blocks
 
@@ -63,7 +72,11 @@ cookie directory read-only, so the indexer reads a newly rotated cookie after
 the node restarts.
 
 Run `npm test` and `cargo +1.91.0 test --offline` in `writer/` for local checks.
-The devnet indexer is deployed and has scanned real Zebra blocks. No live
-token transaction has been relayed or mined, and no token has launched. The
-older JSON prototype tests remain for reference;
+On hosted Catecash devnet, a disposable `ctest` deploy, mint of 1,000 base
+units, and transfer of 250 base units were mined at heights 29532, 29539,
+and 29551. A one-shot indexer replay from height 29523 reports 1,000 minted,
+750 at the miner address, and 250 at the recipient. This is a devnet test
+token, not a mainnet launch. The local continuous devnet indexer uses a
+separate Zebra node; its scan height must catch up before it can serve these
+transactions. The older JSON prototype tests remain for reference;
 the binary carrier and chain reducer are the active v1 path.

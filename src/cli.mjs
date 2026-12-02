@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { encodeRecord, addressHash } from './carrier.mjs';
-import { Rpc, sync } from './indexer.mjs';
+import { Rpc, SshRpc, sync } from './indexer.mjs';
 
 const GENESIS = {
   devnet: '6b9c4d783359202111571c123309b2c0511d1bf9036f74dee4921f04e1f0a9cf',
@@ -37,8 +37,11 @@ function signedRequest(request, keyFile) {
 async function main() {
   const { command, opts } = args(process.argv.slice(2));
   const genesis = GENESIS[opts.network];
-  if (!genesis || !opts['rpc-url']) throw Error('network and rpc-url required');
-  const rpc = new Rpc(opts['rpc-url'], opts['auth-file']);
+  if (!genesis || (!opts['rpc-url'] && !opts['ssh-host']))
+    throw Error('network and rpc-url or ssh-host required');
+  const rpc = opts['ssh-host']
+    ? new SshRpc(opts['ssh-host'], opts['ssh-identity'], opts['ssh-cookie'])
+    : new Rpc(opts['rpc-url'], opts['auth-file']);
   if (await rpc.call('getblockhash', [0]) !== genesis) throw Error('RPC is on the wrong network');
   if (command === 'index') {
     if (!opts.db) throw Error('--db required');
@@ -56,15 +59,22 @@ async function main() {
   const coins = await rpc.call('getaddressutxos', [opts.address]);
   if (!Array.isArray(coins)) throw Error('unexpected getaddressutxos response');
   const utxos = [];
-  for (const coin of [...coins].sort((a, b) => b.satoshis - a.satoshis)) {
+  let selectedTotal = 0n;
+  const outputActions = Math.ceil((payload.length + 11 + 34) / 34);
+  // Catecash disallows spending coinbase into any transparent output, including
+  // our OP_RETURN and change. Check the parent before offering a UTXO to Rust.
+  for (const coin of [...coins].sort((a, b) => a.satoshis - b.satoshis)) {
     if (utxos.length === 20) break;
     if (tip - coin.height + 1 < 10) continue;
     const parent = await rpc.call('getrawtransaction', [coin.txid, 1]);
     const coinbase = Boolean(parent.vin?.[0]?.coinbase);
-    if (coinbase && tip - coin.height + 1 < 240) continue;
+    if (coinbase) continue;
     utxos.push({ txid: coin.txid, index: coin.outputIndex,
       value: String(coin.satoshis), script_hex: coin.script,
       height: coin.height, coinbase });
+    selectedTotal += BigInt(coin.satoshis);
+    const fee = 5000n * BigInt(Math.max(2, utxos.length, outputActions));
+    if (selectedTotal >= fee + 1000n) break;
   }
   const signed = await signedRequest({ network: opts.network, token_hex: payload.toString('hex'),
     tip_height: tip, entropy_hex: (await import('node:crypto')).randomBytes(32).toString('hex'),
