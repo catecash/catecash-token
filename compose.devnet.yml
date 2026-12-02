@@ -8,18 +8,14 @@ services:
     environment:
       NETWORK: devnet
       RPC_URL: http://catecash-local-devnet:34342
-      RPC_AUTH_FILE: /run/secrets/rpc-auth
+      RPC_AUTH_FILE: /run/catecash-rpc/.cookie
       DB_PATH: /data/index.json
       START_HEIGHT: "25995"
-    secrets:
-      - rpc-auth
     volumes:
       - cate20-devnet-data:/data
+      - ../catecash-gpu-miner/local-node/rpc:/run/catecash-rpc:ro
     networks:
       - local-devnet
-secrets:
-  rpc-auth:
-    file: ./local/rpc-auth
 volumes:
   cate20-devnet-data:
 networks:

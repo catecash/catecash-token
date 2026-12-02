@@ -58,7 +58,9 @@ read-only Docker secret. The container serves read-only `/status` and
 The local devnet service is defined in `compose.devnet.yml` and currently
 starts at height 25995, before any CATE-20 transaction. It serves
 `http://127.0.0.1:18080/status` and can be checked with
-`docker compose -f compose.devnet.yml ps`.
+`docker compose -f compose.devnet.yml ps`. It mounts the devnet Zebra RPC
+cookie directory read-only, so the indexer reads a newly rotated cookie after
+the node restarts.
 
 Run `npm test` and `cargo +1.91.0 test --offline` in `writer/` for local checks.
 The devnet indexer is deployed and has scanned real Zebra blocks. No live
