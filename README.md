@@ -75,7 +75,7 @@ The hosted devnet runs `deploy/cate20-indexer-devnet.service` in Podman. It
 serves `GET /balance/ADDRESS` on loopback port 18080. The public explorer
 forwards `GET https://scan-devnet.catecash.com/api/tokens/ADDRESS`. The response
 contains that address's positive token balances, integer base-unit amounts,
-decimals, and scan progress.
+decimals, the next account nonce, and scan progress.
 
 Run `npm test` and `cargo +1.91.0 test --offline` in `writer/` for local checks.
 On hosted Catecash devnet, a disposable `ctest` deploy, mint of 1,000 base

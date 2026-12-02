@@ -9,5 +9,5 @@ export function balancesForAddress(snapshot, address, network) {
       : [];
   });
   return { network, address, scannedHeight: snapshot.scannedHeight,
-    tip: snapshot.tip, tokens };
+    tip: snapshot.tip, nextNonce: snapshot.state.nonces[account] ?? '0', tokens };
 }
