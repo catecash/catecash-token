@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { encodeRecord, addressHash } from './carrier.mjs';
+import { encodeDexRecord } from './dex.mjs';
 import { Rpc, SshRpc, sync } from './indexer.mjs';
 
 const GENESIS = {
@@ -51,9 +52,14 @@ async function main() {
   }
   if (!opts.address || !opts['key-file'] || !opts['op-file']) throw Error('write needs --address, --key-file, --op-file');
   const op = JSON.parse(await readFile(opts['op-file'], 'utf8'));
+  if (op.op === 'deploy' || op.op === 'mint')
+    throw Error('new CATE-20 tokens use deploy-standard; mint is reserved for historical Devnet tokens');
+  if (op.op === 'deploy-fixed')
+    throw Error('deploy-fixed is a historical Devnet record; use deploy-standard');
   if (op.op === 'transfer' && typeof op.to === 'string' && !/^[0-9a-f]{40}$/.test(op.to))
     op.to = addressHash(op.to, opts.network);
-  const payload = encodeRecord(op);
+  const payload = ['create', 'add', 'remove', 'swap-exact-in'].includes(op.op)
+    ? encodeDexRecord(op) : encodeRecord(op);
   addressHash(opts.address, opts.network);
   const tip = await rpc.call('getblockcount');
   const coins = await rpc.call('getaddressutxos', [opts.address]);

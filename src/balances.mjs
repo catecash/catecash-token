@@ -8,6 +8,6 @@ export function balancesForAddress(snapshot, address, network) {
       ? [{ ticker, amount, decimals: Number(token.dec) }]
       : [];
   });
-  return { network, address, scannedHeight: snapshot.scannedHeight,
+  return { network, address, protocolVersion: 3, scannedHeight: snapshot.scannedHeight,
     tip: snapshot.tip, nextNonce: snapshot.state.nonces[account] ?? '0', tokens };
 }

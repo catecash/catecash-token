@@ -1,6 +1,7 @@
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { recordFromOutput, p2pkhSigner, encodeRecord } from './carrier.mjs';
+import { dexRecordFromOutput, encodeDexRecord } from './dex.mjs';
 import { replay } from './chain-reducer.mjs';
 
 export class Rpc {
@@ -59,20 +60,23 @@ export function extract(block) {
   const records = [];
   for (const [txIndex, tx] of (block.tx ?? []).entries()) {
     const candidates = (tx.vout ?? []).map((out, outputIndex) => ({
-      record: out.valueZat === 0 ? recordFromOutput(out.scriptPubKey?.hex) : null, outputIndex
-    })).filter(x => x.record);
+      token: out.valueZat === 0 ? recordFromOutput(out.scriptPubKey?.hex) : null,
+      dex: out.valueZat === 0 ? dexRecordFromOutput(out.scriptPubKey?.hex) : null, outputIndex
+    })).filter(x => x.token || x.dex);
     if (candidates.length !== 1) continue;
     const sender = p2pkhSigner(tx.vin?.[0]);
     if (!sender) continue;
-    const { record, outputIndex } = candidates[0];
+    const { token, dex, outputIndex } = candidates[0];
     records.push({ txid: tx.txid, txIndex, outputIndex,
-      sender, hex: encodeRecord(record).toString('hex') });
+      sender, hex: (token ? encodeRecord(token) : encodeDexRecord(dex)).toString('hex') });
   }
   return records;
 }
-export async function sync(rpc, path, genesis, startHeight = 1) {
+export async function sync(rpc, path, genesis, startHeight = 1, dexActivationHeight = null) {
   if (!/^[0-9a-f]{64}$/.test(genesis)) throw Error('invalid genesis');
   if (!Number.isSafeInteger(startHeight) || startHeight < 1) throw Error('invalid start height');
+  if (dexActivationHeight !== null && (!Number.isSafeInteger(dexActivationHeight) ||
+      dexActivationHeight < startHeight)) throw Error('invalid DEX activation height');
   if (await rpc.call('getblockhash', [0]) !== genesis) throw Error('wrong Catecash chain');
   let db;
   try { db = JSON.parse(await readFile(path, 'utf8')); } catch (e) {
@@ -98,10 +102,10 @@ export async function sync(rpc, path, genesis, startHeight = 1) {
     await writeFile(`${path}.tmp`, JSON.stringify(db));
     await rename(`${path}.tmp`, path);
   }
-  const state = replay(db.blocks);
+  const state = replay(db.blocks, genesis, dexActivationHeight);
   const result = { genesis, scannedHeight: db.blocks.at(-1)?.height ?? startHeight - 1,
     scannedHash: db.blocks.at(-1)?.hash ?? genesis,
-    tip, state };
+    tip, dexActivationHeight, state };
   await writeFile(`${path}.state.tmp`, JSON.stringify(result));
   await rename(`${path}.state.tmp`, `${path}.state`);
   return result;

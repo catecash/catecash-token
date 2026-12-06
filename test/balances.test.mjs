@@ -14,7 +14,7 @@ test('Tests that an address lookup returns only its balances when other accounts
     empty: { dec: '0', balances: {} },
   } } };
   assert.deepEqual(balancesForAddress(snapshot, address, 'devnet'), {
-    network: 'devnet', address, scannedHeight: 29551, tip: 29551, nextNonce: '3',
+    network: 'devnet', address, protocolVersion: 3, scannedHeight: 29551, tip: 29551, nextNonce: '3',
     tokens: [{ ticker: 'ctest', amount: '250', decimals: 2 }],
   });
 });

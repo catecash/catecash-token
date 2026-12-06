@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { encodeRecord, decodeRecord, recordFromOutput, p2pkhSigner, addressHash } from '../src/carrier.mjs';
 import { extract, sync } from '../src/indexer.mjs';
 
-const genesis = 'a'.repeat(64);
+const genesis = '6b9c4d783359202111571c123309b2c0511d1bf9036f74dee4921f04e1f0a9cf';
 const pub = Buffer.from(`02${'11'.repeat(32)}`, 'hex');
 const account = createHash('ripemd160').update(createHash('sha256').update(pub).digest()).digest('hex');
 const sig = Buffer.from('300602010102010101', 'hex');
@@ -21,8 +21,11 @@ const tx = (op, txid) => {
 test('compact carrier round trips and rejects malformed output', () => {
   for (const op of [
     { op: 'deploy', tick: 'cate', max: '1000', lim: '100', dec: '2', start: '1' },
+    { op: 'deploy-fixed', tick: 'new', dec: '2' },
+    { op: 'deploy-standard', tick: 'CATE' },
     { op: 'mint', tick: 'cate', amt: '50', n: '0' },
-    { op: 'transfer', tick: 'cate', amt: '20', n: '1', to: 'b'.repeat(40) }
+    { op: 'transfer', tick: 'cate', amt: '20', n: '1', to: 'b'.repeat(40) },
+    { op: 'transfer', tick: 'CATE', amt: '20', n: '1', to: 'b'.repeat(40) }
   ]) {
     const b = encodeRecord(op);
     assert.deepEqual(decodeRecord(b), op);
@@ -48,27 +51,64 @@ test('compact carrier round trips and rejects malformed output', () => {
 
 test('indexer replays balances and rolls back a reorganized block', async () => {
   const blocks = new Map([
-    [1, { height: 1, hash: '1'.repeat(64), previousblockhash: genesis,
+    [29532, { height: 29532, hash: '1'.repeat(64), previousblockhash: '0'.repeat(64),
       tx: [tx({ op: 'deploy', tick: 'cate', max: '1000', lim: '100', dec: '2', start: '1' }, 'd')] }],
-    [2, { height: 2, hash: '2'.repeat(64), previousblockhash: '1'.repeat(64),
+    [29533, { height: 29533, hash: '2'.repeat(64), previousblockhash: '1'.repeat(64),
       tx: [tx({ op: 'mint', tick: 'cate', amt: '50', n: '0' }, 'm')] }],
-    [3, { height: 3, hash: '3'.repeat(64), previousblockhash: '2'.repeat(64),
+    [29534, { height: 29534, hash: '3'.repeat(64), previousblockhash: '2'.repeat(64),
       tx: [tx({ op: 'transfer', tick: 'cate', amt: '20', n: '1', to: 'b'.repeat(40) }, 't')] }]
   ]);
   const rpc = { async call(method, params = []) {
-    if (method === 'getblockcount') return 3;
+    if (method === 'getblockcount') return 29534;
     if (method === 'getblockhash') return params[0] === 0 ? genesis : blocks.get(params[0]).hash;
     if (method === 'getblock') return [...blocks.values()].find(x => x.hash === params[0]);
     throw Error(method);
   } };
   const db = join(await mkdtemp(join(tmpdir(), 'cate20-')), 'index.json');
-  let result = await sync(rpc, db, genesis);
+  let result = await sync(rpc, db, genesis, 29532);
   assert.equal(result.state.tokens.cate.balances[account], '30');
   assert.equal(result.state.tokens.cate.balances['b'.repeat(40)], '20');
-  blocks.set(3, { height: 3, hash: '4'.repeat(64), previousblockhash: '2'.repeat(64), tx: [] });
-  result = await sync(rpc, db, genesis);
+  blocks.set(29534, { height: 29534, hash: '4'.repeat(64), previousblockhash: '2'.repeat(64), tx: [] });
+  result = await sync(rpc, db, genesis, 29532);
   assert.equal(result.state.tokens.cate.balances[account], '50');
   assert.equal(result.state.tokens.cate.balances['b'.repeat(40)], undefined);
   assert.equal(JSON.parse(await readFile(db, 'utf8')).blocks.at(-1).hash, '4'.repeat(64));
-  assert.equal(extract(blocks.get(3)).length, 0);
+  assert.equal(extract(blocks.get(29534)).length, 0);
+});
+
+test('fixed deployment assigns all base units and rejects minting', async () => {
+  const { emptyState, apply } = await import('../src/chain-reducer.mjs');
+  const state = emptyState();
+  const sender = account;
+  const record = op => ({ hex: encodeRecord(op).toString('hex') });
+  assert.equal(apply(state, record({ op: 'deploy-fixed', tick: 'fixed', dec: '18' }), sender, 29533, genesis), true);
+  assert.equal(state.tokens.fixed.balances[sender], '1000000000000000000000000000');
+  assert.equal(apply(state, record({ op: 'mint', tick: 'fixed', amt: '1', n: '0' }), sender, 29534, genesis), false);
+  assert.equal(apply(state, record({ op: 'transfer', tick: 'fixed', amt: '1', n: '0', to: 'b'.repeat(40) }), sender, 29534, genesis), true);
+  assert.equal(state.tokens.fixed.minted, '1000000000000000000000000000');
+  assert.equal(apply(state, record({ op: 'deploy', tick: 'late', max: '1', lim: '1', dec: '0', start: '0' }), sender, 29533, genesis), false);
+});
+
+test('standard deployment fixes supply and ticker, then closes version 2 creation', async () => {
+  const { emptyState, apply } = await import('../src/chain-reducer.mjs');
+  const state = emptyState();
+  const sender = account;
+  const record = op => ({ hex: encodeRecord(op).toString('hex') });
+  const deploy = { op: 'deploy-standard', tick: 'EIGHT' };
+  assert.equal(encodeRecord(deploy).length, 14);
+  assert.throws(() => encodeRecord({ ...deploy, tick: 'é' }));
+  assert.throws(() => encodeRecord({ ...deploy, tick: 'ninechars' }));
+  assert.throws(() => encodeRecord({ ...deploy, dec: '8' }));
+  const nonAscii = encodeRecord(deploy);
+  nonAscii[6] = 0xc5;
+  assert.equal(decodeRecord(nonAscii), null);
+  assert.throws(() => encodeRecord({ op: 'transfer', tick: 'EIGHT1', amt: '1', n: '0', to: 'b'.repeat(40) }));
+  assert.equal(apply(state, record({ op: 'deploy', tick: 'legacy', max: '1', lim: '1', dec: '0', start: '0' }), sender, 29532, genesis), true);
+  assert.equal(apply(state, record({ op: 'deploy-standard', tick: 'LEGACY' }), sender, 29533, genesis), false);
+  assert.equal(apply(state, record(deploy), sender, 29534, genesis), true);
+  assert.equal(state.tokens.EIGHT.dec, '8');
+  assert.equal(state.tokens.EIGHT.balances[sender], '4200000000000000000');
+  assert.equal(apply(state, record({ op: 'deploy-fixed', tick: 'later', dec: '2' }), sender, 29535, genesis), false);
+  assert.equal(apply(state, record({ op: 'transfer', tick: 'EIGHT', amt: '1', n: '0', to: 'b'.repeat(40) }), sender, 29535, genesis), true);
+  assert.equal(state.tokens.EIGHT.minted, '4200000000000000000');
 });

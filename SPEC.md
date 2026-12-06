@@ -1,4 +1,4 @@
-# CATE-20 transparent protocol v1
+# CATE-20 transparent protocol
 
 Status: `ctest` has been deployed and exercised on devnet; no mainnet token has
 been deployed. Balances are an
@@ -29,22 +29,42 @@ required; malformed records are inert.
 | Offset | Bytes | Value |
 | --- | ---: | --- |
 | 0 | 4 | ASCII `CAT2` |
-| 4 | 1 | version `01` |
+| 4 | 1 | version `01` (legacy records), `02` (legacy fixed deployment), `03` (standard deployment and transfer) |
 | 5 | 1 | deploy `01`, mint `02`, transfer `03` |
-| 6 | 8 | lowercase ASCII ticker, 1–8 characters, NUL padded |
+| 6 | 8 | ASCII ticker, 1–8 characters, NUL padded |
 
 | Operation | Total bytes | Tail after offset 14 |
 | --- | ---: | --- |
 | deploy | 51 | max u128, limit u128, decimals u8, start height u32 |
 | mint | 38 | amount u128, account nonce u64 |
 | transfer | 58 | amount u128, account nonce u64, recipient P2PKH HASH160 |
+| fixed deployment (version 2) | 15 | decimals u8 |
+| standard deployment (version 3) | 14 | no tail |
 
-Ticker characters are `a-z` and `0-9`. Max, limit, and amount are positive.
-Limit cannot exceed max; decimals are 0–18. The first valid deployment claims
-the ticker. The deployer is recorded for display but anyone may mint up to the
-per-record limit until supply is exhausted. Minting begins at `start` height;
-the last mint fills only the remaining supply. Transfers are all-or-nothing
-and cannot target the sender.
+Version 3 tickers contain only `A-Z`, with 1–8 ASCII characters. Their `tick`
+field holds those bytes followed by NUL padding. The first valid deployment
+claims the ticker regardless of letter case in earlier versions. Version 3
+deployment assigns exactly 42,000,000,000 displayed tokens, or
+4,200,000,000,000,000,000 base units at eight fixed decimals, to its signer.
+No decimals or supply value is carried in the record. Mint records for this
+token are inert. Version 3 transfers use the same 58-byte layout with an
+uppercase ticker. Transfers are all-or-nothing and cannot target the sender.
+If a burn operation is introduced, it must lower circulating supply without
+enabling later issuance.
+
+Version 2 deployment remains valid on Devnet until the first valid version 3
+deployment. It uses lowercase `a-z` and `0-9`, 1–8 characters, and assigns
+`1,000,000,000 × 10^decimals` base units, with decimals 0–18. It is inert on
+Testnet and Mainnet. Existing version 2 balances and transfers retain their
+original meaning on replay.
+
+Version 1 deployment and mint rules remain for mined Devnet history. A version 1
+deployment is valid only on Devnet through height 29532, inclusive. Its max,
+limit, and amount are positive; limit cannot exceed max. Anyone may mint up to
+the per-record limit from `start` height until supply is exhausted. The last
+mint fills the remaining supply. Version 1 deployment is inert on Testnet and
+Mainnet. Existing Devnet transfers and mints continue to replay under their
+original rules.
 
 An account has one nonce across all tickers, starting at zero. Successful
 mint and transfer increment it; inert records do not. Catecash transaction

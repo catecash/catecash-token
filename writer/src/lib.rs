@@ -64,7 +64,7 @@ const MAX_INPUTS: usize = 20;
 const MIN_CHANGE: u64 = 1_000;
 const MIN_CONFIRMATIONS: u32 = 10;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct SpendRequest {
     pub network: String,
     pub secret_hex: String,
@@ -74,7 +74,7 @@ pub struct SpendRequest {
     pub utxos: Vec<Utxo>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Utxo {
     pub txid: String,
     pub index: u32,
@@ -152,7 +152,8 @@ pub fn build_send(request: SpendRequest) -> Result<SpendResult, String> {
     let expiry_height = target_height.saturating_add(120);
     let amount = 0u64;
     let payload = hex::decode(&request.token_hex).map_err(|_| "invalid token record hex")?;
-    if payload.is_empty() || payload.len() > 75 || !payload.starts_with(b"CAT2") {
+    if payload.is_empty() || payload.len() > 75 ||
+        !(payload.starts_with(b"CAT2") || payload.starts_with(b"CATD")) {
         return Err("invalid token record payload".into());
     }
     let entropy: [u8; 32] = hex::decode(&request.entropy_hex)
@@ -344,18 +345,22 @@ mod tests {
                 coinbase: false,
             }],
         };
-        let built = build_send(request).unwrap();
-        assert_eq!(built.input_count, 1);
-        let raw = hex::decode(&built.raw_hex).unwrap();
-        let tx =
-            zcash_primitives::transaction::Transaction::read(raw.as_slice(), BranchId::Catecash)
-                .unwrap();
-        let bundle = tx.transparent_bundle().unwrap();
-        assert_eq!(bundle.vout.len(), 2);
-        assert_eq!(bundle.vout[0].value().into_u64(), 0);
-        assert_eq!(bundle.vout[0].script_pubkey().0.0[0], 0x6a);
-        assert_eq!(&bundle.vout[0].script_pubkey().0.0[2..6], b"CAT2");
-        let unlock = &bundle.vin[0].script_sig().0.0;
-        assert_eq!(unlock[unlock[0] as usize], 0x01);
+        for magic in ["43415432", "43415444"] {
+            let mut request = request.clone();
+            request.token_hex.replace_range(0..8, magic);
+            let built = build_send(request).unwrap();
+            assert_eq!(built.input_count, 1);
+            let raw = hex::decode(&built.raw_hex).unwrap();
+            let tx =
+                zcash_primitives::transaction::Transaction::read(raw.as_slice(), BranchId::Catecash)
+                    .unwrap();
+            let bundle = tx.transparent_bundle().unwrap();
+            assert_eq!(bundle.vout.len(), 2);
+            assert_eq!(bundle.vout[0].value().into_u64(), 0);
+            assert_eq!(bundle.vout[0].script_pubkey().0.0[0], 0x6a);
+            assert_eq!(&bundle.vout[0].script_pubkey().0.0[2..6], hex::decode(magic).unwrap());
+            let unlock = &bundle.vin[0].script_sig().0.0;
+            assert_eq!(unlock[unlock[0] as usize], 0x01);
+        }
     }
 }

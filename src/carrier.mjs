@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 const MAGIC = Buffer.from('43415432', 'hex'); // CAT2
 const MAX128 = (1n << 128n) - 1n;
 const TICK = /^[a-z0-9]{1,8}$/;
+const STANDARD_TICK = /^[A-Z]{1,8}$/;
 const HEX20 = /^[0-9a-f]{40}$/;
-const codes = { deploy: 1, mint: 2, transfer: 3 };
+const codes = { deploy: 1, mint: 2, transfer: 3, 'deploy-fixed': 1, 'deploy-standard': 1 };
 const names = { 1: 'deploy', 2: 'mint', 3: 'transfer' };
 
 function integer(value, max = MAX128, positive = false) {
@@ -25,14 +26,24 @@ function get(b, offset, bytes) {
   return n;
 }
 export function encodeRecord(op) {
-  if (!op || !codes[op.op] || !TICK.test(op.tick)) throw Error('invalid operation or ticker');
+  if (!op || !codes[op.op] ||
+      !(op.op === 'deploy-standard' || (op.op === 'transfer' && STANDARD_TICK.test(op.tick))
+        ? STANDARD_TICK : TICK).test(op.tick)) throw Error('invalid operation or ticker');
   const fields = { deploy: ['op', 'tick', 'max', 'lim', 'dec', 'start'],
+    'deploy-fixed': ['op', 'tick', 'dec'],
+    'deploy-standard': ['op', 'tick'],
     mint: ['op', 'tick', 'amt', 'n'], transfer: ['op', 'tick', 'amt', 'n', 'to'] }[op.op];
   if (Object.keys(op).some(key => !fields.includes(key))) throw Error('unknown operation field');
   const tick = Buffer.alloc(8);
   tick.write(op.tick, 'ascii');
-  const parts = [MAGIC, Buffer.from([1, codes[op.op]]), tick];
-  if (op.op === 'deploy') {
+  const version = op.op === 'deploy-standard' || (op.op === 'transfer' && STANDARD_TICK.test(op.tick))
+    ? 3 : op.op === 'deploy-fixed' ? 2 : 1;
+  const parts = [MAGIC, Buffer.from([version, codes[op.op]]), tick];
+  if (op.op === 'deploy-standard') {
+    // Its 14-byte record contains only the version, operation and ticker.
+  } else if (op.op === 'deploy-fixed') {
+    parts.push(put(integer(op.dec, 18n), 1));
+  } else if (op.op === 'deploy') {
     const max = integer(op.max, MAX128, true);
     const lim = integer(op.lim ?? op.max, MAX128, true);
     if (lim > max) throw Error('limit exceeds supply');
@@ -50,18 +61,23 @@ export function encodeRecord(op) {
 }
 export function decodeRecord(bytes) {
   const b = Buffer.from(bytes);
-  if (b.length < 14 || !b.subarray(0, 4).equals(MAGIC) || b[4] !== 1) return null;
-  const op = names[b[5]];
-  const length = { deploy: 51, mint: 38, transfer: 58 }[op];
+  if (b.length < 14 || !b.subarray(0, 4).equals(MAGIC)) return null;
+  const op = b[4] === 3 && b[5] === 1 ? 'deploy-standard'
+    : b[4] === 3 && b[5] === 3 ? 'transfer'
+      : b[4] === 2 && b[5] === 1 ? 'deploy-fixed' : b[4] === 1 ? names[b[5]] : null;
+  const length = { deploy: 51, mint: 38, transfer: 58, 'deploy-fixed': 15,
+    'deploy-standard': 14 }[op];
   if (!length || b.length !== length) return null;
   const tickBytes = b.subarray(6, 14);
   const end = tickBytes.indexOf(0);
   const tick = tickBytes.subarray(0, end < 0 ? 8 : end).toString('ascii');
-  if (!TICK.test(tick) || (end >= 0 && tickBytes.subarray(end).some(x => x !== 0))) return null;
+  if (!(b[4] === 3 ? STANDARD_TICK : TICK).test(tick) ||
+      (end >= 0 && tickBytes.subarray(end).some(x => x !== 0))) return null;
   const result = { op, tick };
-  if (op === 'deploy') Object.assign(result, { max: get(b, 14, 16).toString(),
+  if (op === 'deploy-fixed') result.dec = String(b[14]);
+  else if (op === 'deploy') Object.assign(result, { max: get(b, 14, 16).toString(),
     lim: get(b, 30, 16).toString(), dec: String(b[46]), start: get(b, 47, 4).toString() });
-  else Object.assign(result, { amt: get(b, 14, 16).toString(), n: get(b, 30, 8).toString(),
+  else if (op !== 'deploy-standard') Object.assign(result, { amt: get(b, 14, 16).toString(), n: get(b, 30, 8).toString(),
     ...(op === 'transfer' ? { to: b.subarray(38).toString('hex') } : {}) });
   try { if (!encodeRecord(result).equals(b)) return null; } catch { return null; }
   return result;
