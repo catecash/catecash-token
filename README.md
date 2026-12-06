@@ -2,7 +2,8 @@
 
 This local repository contains a compact transparent transaction carrier, a
 separate Rust transaction writer, and a Catecash Zebra block indexer. It does
-not modify the browser wallet. See [SPEC.md](SPEC.md) for exact rules.
+not modify the browser wallet. See [SPEC.md](SPEC.md) for the encoded version
+field, exact layouts, and future format compatibility rule.
 
 The indexer also contains the draft [CATE-20 DEX v1](https://github.com/catecash/catecash-dex/blob/main/SPEC.md)
 record parser and pool reducer for version 3 token pairs. DEX records are inert

@@ -29,7 +29,7 @@ required; malformed records are inert.
 | Offset | Bytes | Value |
 | --- | ---: | --- |
 | 0 | 4 | ASCII `CAT2` |
-| 4 | 1 | version `01` (legacy records), `02` (legacy fixed deployment), `03` (standard deployment and transfer) |
+| 4 | 1 | mandatory on-chain format version: `01` (legacy records), `02` (legacy fixed deployment), `03` (standard deployment and transfer) |
 | 5 | 1 | deploy `01`, mint `02`, transfer `03` |
 | 6 | 8 | ASCII ticker, 1–8 characters, NUL padded |
 
@@ -40,6 +40,13 @@ required; malformed records are inert.
 | transfer | 58 | amount u128, account nonce u64, recipient P2PKH HASH160 |
 | fixed deployment (version 2) | 15 | decimals u8 |
 | standard deployment (version 3) | 14 | no tail |
+
+Every CATE-20 operation carries its format version in payload byte 4, immediately
+after `CAT2`; it is not metadata supplied by a wallet or indexer. The writer
+sets this byte to `01`, `02`, or `03` for the corresponding layouts above. The
+indexer reads it before choosing an operation and exact length. A missing or
+unsupported version is inert. For example, the 14-byte standard deployment of
+`CATE` is `4341543203014341544500000000`: `03` is the encoded version byte.
 
 Version 3 tickers contain only `A-Z`, with 1–8 ASCII characters. Their `tick`
 field holds those bytes followed by NUL padding. The first valid deployment
@@ -64,7 +71,53 @@ limit, and amount are positive; limit cannot exceed max. Anyone may mint up to
 the per-record limit from `start` height until supply is exhausted. The last
 mint fills the remaining supply. Version 1 deployment is inert on Testnet and
 Mainnet. Existing Devnet transfers and mints continue to replay under their
-original rules.
+original rules. After that deployment cutoff, valid version 1 mints for
+previously deployed version 1 tokens and valid version 1 transfers remain
+usable on Devnet under their original supply, limit, start-height, balance,
+and nonce rules. The cutoff does not reopen version 1 deployment, and version
+1 operations remain inert on Testnet and Mainnet.
+
+## Forward compatibility rule
+
+Every future CATE-20 format change MUST be backwards compatible. A record that
+was valid under the rules for its network, version, and block height MUST keep
+the same operation, account, ticker, amount, nonce effect, and balance effect
+when canonical history is replayed. Existing balances remain balances of the
+same CATE-20 ledger; a later format revision MUST NOT reinterpret, erase, or
+implicitly move them. The version 1–3 validity and activation rules above
+remain in force for their historical records.
+
+Compatibility applies to new records as well as replay: a later reader or
+format revision MUST keep accepting version 1 operations wherever the original
+version 1 network, height, token, supply, and nonce rules permit them. It MUST
+NOT apply version 3 deployment, ticker, supply, or transfer semantics to a
+version 1 record. The existing Devnet deployment cutoff and Testnet/Mainnet
+inertness still apply. Any future node or wallet format migration MUST test
+continued version 1 mint and transfer use for eligible Devnet tokens before
+activation; current prospective node-valid rules do not establish that gate.
+
+New writers MUST continue to emit the exact version 1–3 layouts when using
+those versions. They MUST NOT append fields to those exact-length records or
+reuse an existing byte with a new meaning. An extension MUST use a distinct
+encoded version byte or explicitly defined operation and activation rule, with
+specified field lengths, defaults, and behavior for absent or unknown optional
+fields. New readers MUST preserve the old parsing and state transitions;
+readers that do not support an extension MUST leave its records inert rather
+than guess at their meaning. A writer MUST wait for the intended network's
+activated reader support before emitting an extension.
+
+A format proposal MUST include byte-level valid, malformed, and unknown-field
+vectors; expected ledger state after replaying mixed old and new records from
+the fixed start height; and reorganization replay results. Compatibility
+checks MUST show that the same historical chain produces the same old-record
+effects and balances before and after the reader upgrade.
+
+If a proposal cannot satisfy this rule, it is a new, explicitly activated
+standard with its own ledger and start state, not a silent CATE-20 revision.
+In particular, a separately activated node-valid token ledger starts empty at
+activation; old CATE-20 balances do not automatically carry into it. Any
+transfer of value between ledgers requires a separately specified and
+explicitly authorized mechanism.
 
 An account has one nonce across all tickers, starting at zero. Successful
 mint and transfer increment it; inert records do not. Catecash transaction
