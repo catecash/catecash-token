@@ -52,6 +52,24 @@ test('accepted intent blocks same-ticker debits through expiry, not earlier or u
   assert.deepEqual(state.pools, {});
 });
 
+test('a seller intent leaves another holder free to transfer the same ticker', () => {
+  const otherSeller = 'c'.repeat(40);
+  const fund = { sender: seller,
+    hex: encodeRecord({ op: 'transfer', tick: 'SALE', amt: '10', n: '0', to: otherSeller }).toString('hex') };
+  const accepted = intent('1');
+  const sellerDebit = transfer('SALE', '2');
+  const otherDebit = { sender: otherSeller,
+    hex: encodeRecord({ op: 'transfer', tick: 'SALE', amt: '3', n: '0', to: buyer }).toString('hex') };
+  const state = replay([{ height: 1, records: setup },
+    { height: 2, records: [fund, accepted, sellerDebit, otherDebit] }],
+  DEVNET_GENESIS, null, null, 1);
+  assert.deepEqual([fund.applied, accepted.applied, sellerDebit.applied, otherDebit.applied],
+    [true, true, false, true]);
+  assert.equal(state.tokens.SALE.balances[otherSeller], '7');
+  assert.equal(state.tokens.SALE.balances[buyer], '3');
+  assert.equal(state.nonces[otherSeller], '1');
+});
+
 test('a transfer before the intent can make it inert; later transfer then uses its nonce', () => {
   const first = transfer('SALE', '0', '7');
   const stale = intent('0');
