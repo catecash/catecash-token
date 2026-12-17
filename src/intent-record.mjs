@@ -4,7 +4,7 @@ const MAX64 = (1n << 64n) - 1n;
 const MAX128 = (1n << 128n) - 1n;
 const TICKER = /^[A-Z]{1,8}$/;
 const TXID = /^[0-9a-f]{64}$/;
-const NETWORK_TAG = Object.freeze({ devnet: 1, testnet: 2 });
+const NETWORK_TAG = Object.freeze({ devnet: 1, testnet: 2, mainnet: 3 });
 
 function tag(network) {
   const value = NETWORK_TAG[network];

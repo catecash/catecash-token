@@ -24,8 +24,7 @@ if (dexActivationHeight !== null && (!Number.isSafeInteger(dexActivationHeight) 
 if (saleActivationHeight !== null && (process.env.NETWORK !== 'devnet' ||
     !Number.isSafeInteger(saleActivationHeight) || saleActivationHeight < start))
   throw Error('CATS candidate can only be activated on Devnet');
-if (intentActivationHeight !== null && (!['devnet', 'testnet'].includes(process.env.NETWORK) ||
-    !Number.isSafeInteger(intentActivationHeight) ||
+if (intentActivationHeight !== null && (!Number.isSafeInteger(intentActivationHeight) ||
     intentActivationHeight < start)) throw Error('invalid INTENT_ACTIVATION_HEIGHT');
 let current = null;
 let error = null;

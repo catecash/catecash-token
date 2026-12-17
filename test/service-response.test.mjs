@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { intentResponse, statusResponse } from '../src/service-response.mjs';
-import { DEVNET_GENESIS, TESTNET_GENESIS } from '../src/intent.mjs';
+import { DEVNET_GENESIS, TESTNET_GENESIS, MAINNET_GENESIS } from '../src/intent.mjs';
 
 const txid = 'ab'.repeat(32);
 const config = { network: 'devnet', genesis: DEVNET_GENESIS,
@@ -50,13 +50,15 @@ test('healthy status and accepted intent return complete records without an erro
   assert.equal('error' in intent.body, false);
 });
 
-test('Testnet relay keeps the intent response schema and identifies its network', () => {
-  const snapshot = { ...current, genesis: TESTNET_GENESIS };
-  const testConfig = { ...config, network: 'testnet', genesis: TESTNET_GENESIS };
-  const status = statusResponse(snapshot, null, testConfig);
-  const intent = intentResponse(snapshot, null, txid);
-  assert.equal(status.body.network, 'testnet');
-  assert.equal(intent.body.network, 'testnet');
-  assert.equal(intent.body.id, `${txid}:1`);
-  assert.equal(intent.body.priceCatemoto, '5000');
+test('Testnet and Mainnet relay intent responses identify their network', () => {
+  for (const [network, genesis] of [['testnet', TESTNET_GENESIS], ['mainnet', MAINNET_GENESIS]]) {
+    const snapshot = { ...current, genesis };
+    const networkConfig = { ...config, network, genesis };
+    const status = statusResponse(snapshot, null, networkConfig);
+    const intent = intentResponse(snapshot, null, txid);
+    assert.equal(status.body.network, network);
+    assert.equal(intent.body.network, network);
+    assert.equal(intent.body.id, `${txid}:1`);
+    assert.equal(intent.body.priceCatemoto, '5000');
+  }
 });

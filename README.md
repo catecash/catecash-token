@@ -19,11 +19,13 @@ same-ticker transfers and other seller debits are inert; other ticker transfers
 remain valid. A matching confirmed fill moves the accepted amount once, using
 the accepted intent's terms without another seller balance or nonce check.
 The relay reports the intent as `filled` with its buyer and fill transaction.
+`GET /balance/ADDRESS` also reports `activeIntents` as an array of
+`{ticker, txid, expiryHeight}` for that address at `scannedHeight`; callers
+must check `scannedHeight === tip` before relying on an empty array.
 The indexer rescans older checkpoints once to recover fill records; it rejects
-a checkpoint whose intent activation setting differs. Testnet intent and fill
-records use network tag `02` and remain inactive until an explicit future
-`INTENT_ACTIVATION_HEIGHT` is configured. Mainnet intent accounting remains
-inactive. Testnet deployment has not been performed.
+a checkpoint whose intent activation setting differs. Testnet and Mainnet
+intent and fill records use distinct network tags `02` and `03`. Both remain
+inactive until an explicit future `INTENT_ACTIVATION_HEIGHT` is configured.
 
 Requirements: Node.js 20+, Rust 1.91 and local `../catecash-zebra/vendor`
 crates for the writer, plus Catecash Zebra JSON-RPC with `getblock` verbosity

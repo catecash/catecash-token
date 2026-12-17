@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodeRecord } from '../src/carrier.mjs';
 import { encodeIntent } from '../src/intent-record.mjs';
-import { DEVNET_GENESIS, TESTNET_GENESIS, intentView } from '../src/intent.mjs';
+import { DEVNET_GENESIS, TESTNET_GENESIS, MAINNET_GENESIS, intentView } from '../src/intent.mjs';
 import { sync } from '../src/indexer.mjs';
 
 const txid = n => n.toString(16).padStart(64, '0');
@@ -85,10 +85,24 @@ test('Testnet accepts only activated Testnet intents and keeps seller ticker loc
   const inactiveDb = join(await mkdtemp(join(tmpdir(), 'cate-intent-inactive-')), 'index.json');
   const inactive = await sync(rpc, inactiveDb, TESTNET_GENESIS);
   assert.deepEqual(inactive.state.intents, {});
-  const mainnetDb = join(await mkdtemp(join(tmpdir(), 'cate-intent-mainnet-gate-')), 'index.json');
-  await assert.rejects(sync(rpc, mainnetDb,
-    '050bf7476db81684aeb38337fc931bd8bc4480fde43fb0a14fef172f85c5c323',
-    1, null, null, 2), /supported network/);
+});
+
+test('Mainnet accepts only explicitly activated Mainnet intents', async () => {
+  const mainIntent = intentTx(terms, 12, 'mainnet');
+  const { rpc } = chain([mainIntent, transferTx('1')], MAINNET_GENESIS);
+  const db = join(await mkdtemp(join(tmpdir(), 'cate-intent-mainnet-')), 'index.json');
+  const result = await sync(rpc, db, MAINNET_GENESIS, 1, null, null, 2);
+  assert.equal(result.state.intents[`${txid(12)}:1`].status, 'accepted');
+  assert.equal(result.state.tokens.SALE.balances[buyer], undefined);
+  assert.equal(result.state.nonces[seller], '1');
+  assert.equal(intentView(result, txid(12)).network, 'mainnet');
+  const inactiveDb = join(await mkdtemp(join(tmpdir(), 'cate-intent-mainnet-inactive-')), 'index.json');
+  const inactive = await sync(rpc, inactiveDb, MAINNET_GENESIS);
+  assert.deepEqual(inactive.state.intents, {});
+  const wrongDb = join(await mkdtemp(join(tmpdir(), 'cate-intent-mainnet-wrong-')), 'index.json');
+  const wrong = chain([intentTx(terms, 12, 'testnet')], MAINNET_GENESIS);
+  const inert = await sync(wrong.rpc, wrongDb, MAINNET_GENESIS, 1, null, null, 2);
+  assert.deepEqual(inert.state.intents, {});
 });
 
 test('invalid and competing intents are inert; reorganization removes accepted intent', async () => {
