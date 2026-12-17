@@ -1,0 +1,14 @@
+[Unit]
+Description=Catecash CATE-20 Testnet indexer
+After=network-online.target catecash-testnet.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/podman run --rm --replace --pull=never --name cate20-indexer-testnet --network host --read-only --cap-drop=all --security-opt=no-new-privileges --user 999:988 --memory=2g --cpus=1 --volume /var/lib/catecash-token-testnet:/data:rw --env NETWORK=testnet --env HOST=127.0.0.1 --env PORT=18081 --env RPC_URL=http://127.0.0.1:34352 --env DB_PATH=/data/index.json --env START_HEIGHT=1 localhost/catecash-token:testnet-e22ddfaa
+ExecStop=/usr/bin/podman stop -t 10 cate20-indexer-testnet
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

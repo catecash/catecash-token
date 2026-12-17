@@ -1,0 +1,11 @@
+relay-devnet.catecash.com {
+    @token {
+        method GET
+        path /status /balance/* /intent/*
+    }
+    handle @token {
+        header Access-Control-Allow-Origin "*"
+        reverse_proxy 127.0.0.1:3031
+    }
+    respond 404
+}

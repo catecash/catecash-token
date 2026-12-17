@@ -11,6 +11,20 @@ unless `DEX_ACTIVATION_HEIGHT` is set for the selected network. No activation
 height is configured in the hosted service units; a code rollout alone does
 not open a live pool. Native CATE is not a DEX pool asset.
 
+Devnet indexer code now accepts the [confirmed-intent record](../catecash-dex/confirmed-intent-devnet.md)
+from its configured start height by default, or from `INTENT_ACTIVATION_HEIGHT`
+when set. An accepted intent consumes the seller's CATE-20 nonce and appears
+in `/state` and `GET /intent/INTENT_TXID`. Through its inclusive expiry block,
+same-ticker transfers and other seller debits are inert; other ticker transfers
+remain valid. A matching confirmed fill moves the accepted amount once, using
+the accepted intent's terms without another seller balance or nonce check.
+The relay reports the intent as `filled` with its buyer and fill transaction.
+The indexer rescans older checkpoints once to recover fill records; it rejects
+a checkpoint whose intent activation setting differs. Testnet intent and fill
+records use network tag `02` and remain inactive until an explicit future
+`INTENT_ACTIVATION_HEIGHT` is configured. Mainnet intent accounting remains
+inactive. Testnet deployment has not been performed.
+
 Requirements: Node.js 20+, Rust 1.91 and local `../catecash-zebra/vendor`
 crates for the writer, plus Catecash Zebra JSON-RPC with `getblock` verbosity
 3, `getaddressutxos`, `getrawtransaction`, and `sendrawtransaction`.
@@ -81,7 +95,9 @@ starts at height 25995, before any CATE-20 transaction. It serves
 cookie directory read-only, so the indexer reads a newly rotated cookie after
 the node restarts.
 
-The hosted devnet runs `deploy/cate20-indexer-devnet.service` in Podman. It
+The hosted devnet runs `deploy/cate20-indexer-devnet.service` in Podman. The
+Devnet intent-enabled image and separate replay checkpoint are documented in
+the [DEX rollout record](../catecash-dex/deploy/devnet-intent-rollout-2026-12-06.md). It
 serves `GET /balance/ADDRESS` on loopback port 18080. The dedicated public
 relay is `https://relay-devnet.catecash.com`; the older explorer route
 `https://scan-devnet.catecash.com/api/tokens/ADDRESS` remains available for
