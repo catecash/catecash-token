@@ -134,6 +134,34 @@ clients choose their confirmation threshold.
 The default start height is 1. A later start ignores all prior operations and
 must be chosen before a new protocol launch, then kept fixed across restarts.
 
+## Confirmed-intent extension (Devnet and Testnet candidate)
+
+The version 2 `CATS` confirmed-intent record is active on Devnet. A distinct
+Testnet-tagged candidate uses the same accounting rules and requires an explicit
+future activation height. Its [wire format and transaction layout](../catecash-dex/confirmed-intent-devnet.md)
+are fixed for testing. An accepted intent consumes its seller's shared
+nonce but leaves the offered units in the seller's CATE-20 account. At that
+transaction's position and through its inclusive expiry height, a subsequent
+CAT2 transfer by that seller of the intent's ticker is inert. A v1 CATS sale
+or CATD operation that would debit that same ticker is also inert. These
+records change no balance or nonce when blocked. Transfers before the intent
+in block order retain their normal effect; transfers of other tickers and
+credits to the seller remain valid. At the next block after expiry, ordinary
+debits resume automatically without an unlock record. A confirmed fill through
+the expiry block must spend the intent's seller-owned anchor as input 0, pay
+the two seller input values plus the intent price to that seller, and carry
+the canonical fill record. Input 2's signer receives the intent amount. The
+relay marks that intent filled and applies its token move once. It does not
+repeat the seller balance or nonce check at fill time.
+
+This extension adds an indexer accounting rule; it does not change
+the bytes or replay effects of pre-activation CAT2 records. Indexers must
+agree on the network's activation height and replay from the fixed start height
+before accepting an intent. Mainnet remains unchanged. Testnet activation is
+unset. An accepted
+intent alone is not a completed trade; only a matching confirmed fill moves
+its tokens.
+
 ## Live launch gate
 
 The devnet deploy, mint, transfer, and indexer replay have succeeded with a
