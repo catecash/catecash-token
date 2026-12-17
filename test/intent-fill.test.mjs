@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodeRecord } from '../src/carrier.mjs';
 import { encodeIntent, encodeFill } from '../src/intent-record.mjs';
-import { DEVNET_GENESIS, TESTNET_GENESIS, extractFill, intentView } from '../src/intent.mjs';
+import { DEVNET_GENESIS, TESTNET_GENESIS, MAINNET_GENESIS, extractFill, intentView } from '../src/intent.mjs';
 import { sync } from '../src/indexer.mjs';
 
 const txid = n => n.toString(16).padStart(64, '0');
@@ -79,16 +79,19 @@ test('confirmed fill resolves exact inputs, applies accepted amount, and reverse
   assert.equal(result.state.tokens.SALE.balances[buyer], undefined);
 });
 
-test('Testnet confirmed fill consumes its tagged intent once', async () => {
-  const testOffer = { ...intent, vout: [output(0, carrier(encodeIntent({ ticker: 'SALE',
-    amount: '100', nonce: '0', priceCatemoto: '1000', expiryHeight: '20' }, 'testnet'))),
-  output(1000, script(seller))] };
-  const { rpc } = chain([fill(30, 4000, 'testnet')], TESTNET_GENESIS, testOffer);
-  const db = join(await mkdtemp(join(tmpdir(), 'cate-intent-testnet-fill-')), 'index.json');
-  const result = await sync(rpc, db, TESTNET_GENESIS, 1, null, null, 2);
-  assert.equal(result.state.intents[`${txid(20)}:1`].status, 'filled');
-  assert.equal(result.state.tokens.SALE.balances[buyer], '100');
-  assert.equal(intentView(result, txid(20)).network, 'testnet');
+test('Testnet and Mainnet confirmed fills consume their tagged intents once', async () => {
+  for (const [network, genesis] of [['testnet', TESTNET_GENESIS], ['mainnet', MAINNET_GENESIS]]) {
+    const offer = { ...intent, vout: [output(0, carrier(encodeIntent({ ticker: 'SALE',
+      amount: '100', nonce: '0', priceCatemoto: '1000', expiryHeight: '20' }, network))),
+    output(1000, script(seller))] };
+    const { rpc } = chain([fill(30, 4000, network), fill(31, 4000, network)], genesis, offer);
+    const db = join(await mkdtemp(join(tmpdir(), `cate-intent-${network}-fill-`)), 'index.json');
+    const result = await sync(rpc, db, genesis, 1, null, null, 2);
+    assert.equal(result.state.intents[`${txid(20)}:1`].status, 'filled');
+    assert.equal(result.state.intents[`${txid(20)}:1`].fillTxid, txid(30));
+    assert.equal(result.state.tokens.SALE.balances[buyer], '100');
+    assert.equal(intentView(result, txid(20)).network, network);
+  }
 });
 
 test('fill extraction rejects wrong anchor, signature type, or buyer change and records exact payout', async () => {

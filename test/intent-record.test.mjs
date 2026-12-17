@@ -45,5 +45,23 @@ test('Testnet intent and fill use tag 02 and reject cross-network interpretation
     { kind: 'intent', ...intent });
   assert.deepEqual(intentRecordFromOutput(output(testFill.toString('hex')), 'testnet'),
     { kind: 'fill', ...fill });
-  assert.throws(() => encodeIntent(intent, 'mainnet'), /unsupported intent network/);
+});
+
+test('Mainnet intent and fill use tag 03 and reject other network bytes', () => {
+  const mainIntent = encodeIntent(intent, 'mainnet');
+  const mainFill = encodeFill(fill, 'mainnet');
+  assert.equal(mainIntent[6], 3);
+  assert.equal(mainFill[6], 3);
+  assert.deepEqual(decodeIntent(mainIntent, 'mainnet'), intent);
+  assert.deepEqual(decodeFill(mainFill, 'mainnet'), fill);
+  for (const network of ['devnet', 'testnet']) {
+    assert.equal(decodeIntent(mainIntent, network), null);
+    assert.equal(decodeFill(mainFill, network), null);
+    assert.equal(decodeIntent(encodeIntent(intent, network), 'mainnet'), null);
+    assert.equal(decodeFill(encodeFill(fill, network), 'mainnet'), null);
+  }
+  assert.deepEqual(intentRecordFromOutput(output(mainIntent.toString('hex')), 'mainnet'),
+    { kind: 'intent', ...intent });
+  assert.deepEqual(intentRecordFromOutput(output(mainFill.toString('hex')), 'mainnet'),
+    { kind: 'fill', ...fill });
 });

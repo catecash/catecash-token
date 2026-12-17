@@ -4,9 +4,11 @@ import { protocolOutputCount, signer } from './sale.mjs';
 
 export const DEVNET_GENESIS = '6b9c4d783359202111571c123309b2c0511d1bf9036f74dee4921f04e1f0a9cf';
 export const TESTNET_GENESIS = '15999c77e978a180c2f3fe2ec8478f8123e5c923f20bedaaf1b156fc38c4dda2';
+export const MAINNET_GENESIS = '050bf7476db81684aeb38337fc931bd8bc4480fde43fb0a14fef172f85c5c323';
 export function intentNetwork(genesis) {
   if (genesis === DEVNET_GENESIS) return 'devnet';
   if (genesis === TESTNET_GENESIS) return 'testnet';
+  if (genesis === MAINNET_GENESIS) return 'mainnet';
   return null;
 }
 const HASH = /^[0-9a-f]{64}$/;
